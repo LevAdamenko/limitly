@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var popover: NSPopover?
     private var snapshotCancellable: AnyCancellable?
     private var settingsCancellable: AnyCancellable?
+    private var caffeineCancellable: AnyCancellable?
     /// What the status item currently shows; see `updateTitle`.
     private var displayedTitleKey: String?
     private var globalClickMonitor: Any?
@@ -53,6 +54,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         snapshotCancellable = monitor.$snapshot
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateTitle() }
+        caffeineCancellable = monitor.$isCaffeinated
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in DispatchQueue.main.async { self?.updateTitle() } }
         // The title depends on more settings than the icon colour: display
         // mode and budgets change the number too, and `snapshot` no longer
         // republishes on a timer to pick that up.
@@ -65,7 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard let button = statusItem?.button else { return }
         // Setting the title redraws the status item, and most updates leave
         // the visible text exactly as it was.
-        let key = AgentID.allCases.map { monitor.percentageText(for: $0) }.joined(separator: "|") + "|\(monitor.settings.iconColor)"
+        let key = AgentID.allCases.map { monitor.percentageText(for: $0) }.joined(separator: "|") + "|\(monitor.settings.iconColor)|\(monitor.isCaffeinated)"
         guard key != displayedTitleKey else { return }
         displayedTitleKey = key
         let font = NSFont.menuBarFont(ofSize: 0)
@@ -88,6 +92,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 string: " \(monitor.percentageText(for: agent))",
                 attributes: [.font: font]
             ))
+        }
+        if monitor.isCaffeinated,
+           let cup = NSImage(systemSymbolName: "cup.and.saucer.fill", accessibilityDescription: "Keeping Mac awake") {
+            cup.isTemplate = true
+            let attachment = NSTextAttachment()
+            attachment.image = cup
+            let size = cup.size
+            let height: CGFloat = 13
+            let width = size.height > 0 ? size.width * height / size.height : height
+            attachment.bounds = CGRect(x: 0, y: (font.capHeight - height) / 2, width: width, height: height)
+            title.append(NSAttributedString(string: "  "))
+            title.append(NSAttributedString(attachment: attachment))
         }
         button.attributedTitle = title
     }
@@ -268,6 +284,8 @@ private struct MenuContentView: View {
                 .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             }
 
+            CaffeinateRow(settings: monitor.settings, isHolding: monitor.isCaffeinated)
+
             if let error = monitor.lastError {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
@@ -378,6 +396,30 @@ private struct MenuContentView: View {
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             window.animator().alphaValue = 1
         }
+    }
+}
+
+/// Quick "keep the Mac awake" switch; see `CaffeinateMode`.
+private struct CaffeinateRow: View {
+    @ObservedObject var settings: SettingsStore
+    let isHolding: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: isHolding ? "cup.and.saucer.fill" : "cup.and.saucer")
+                .foregroundStyle(isHolding ? Color.orange : Color.secondary)
+                .frame(width: 18)
+            Text("Keep Mac awake")
+                .font(.subheadline.weight(.semibold))
+            Spacer()
+            Picker("Keep Mac awake", selection: $settings.caffeinate) {
+                ForEach(CaffeinateMode.allCases, id: \.self) { Text($0.displayName).tag($0) }
+            }
+            .labelsHidden()
+            .fixedSize()
+            .onChange(of: settings.caffeinate) { _, _ in settings.save() }
+        }
+        .help("Stops idle sleep, like `caffeinate -i`. \"While agents work\" holds while Claude Code or Codex logs keep changing, plus 10 minutes. The display can still sleep, and closing the lid still sleeps the Mac.")
     }
 }
 

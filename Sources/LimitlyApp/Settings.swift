@@ -74,6 +74,7 @@ final class SettingsStore: ObservableObject {
     @Published var percentageDisplay: PercentageDisplayMode = .used
     @Published var iconColor: IconColorMode = .automatic
     @Published var resetDisplay: ResetDisplayMode = .both
+    @Published var caffeinate: CaffeinateMode = .off
     private let key = "Limitly.Settings.v1"
 
     init() { load() }
@@ -82,9 +83,9 @@ final class SettingsStore: ObservableObject {
     func weeklyBudget(for agent: AgentID) -> UsageBudget { let c = config(for: agent); return UsageBudget(unit: c.budgetUnit, amount: c.weeklyBudgetAmount) }
     func thresholds(for agent: AgentID) -> [Double] { config(for: agent).thresholds.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) } }
     func displayed(_ percentage: Double) -> Double { percentageDisplay == .used ? percentage : max(0, 100 - percentage) }
-    func save() { let value = Persisted(claude: claude, codex: codex, delivery: delivery, idleSeconds: idleSeconds, idleNotificationsEnabled: idleNotificationsEnabled, percentageDisplay: percentageDisplay, iconColor: iconColor, resetDisplay: resetDisplay); if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: key) } }
-    private func load() { guard let data = UserDefaults.standard.data(forKey: key), let value = try? JSONDecoder().decode(Persisted.self, from: data) else { return }; claude = value.claude; codex = value.codex; delivery = value.delivery; idleSeconds = value.idleSeconds; idleNotificationsEnabled = value.idleNotificationsEnabled ?? true; percentageDisplay = value.percentageDisplay ?? .used; iconColor = value.iconColor ?? .automatic; resetDisplay = value.resetDisplay ?? .both }
-    private struct Persisted: Codable { var claude: AgentSettings; var codex: AgentSettings; var delivery: AlertDelivery; var idleSeconds: Double; var idleNotificationsEnabled: Bool?; var percentageDisplay: PercentageDisplayMode?; var iconColor: IconColorMode?; var resetDisplay: ResetDisplayMode? }
+    func save() { let value = Persisted(claude: claude, codex: codex, delivery: delivery, idleSeconds: idleSeconds, idleNotificationsEnabled: idleNotificationsEnabled, percentageDisplay: percentageDisplay, iconColor: iconColor, resetDisplay: resetDisplay, caffeinate: caffeinate); if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: key) } }
+    private func load() { guard let data = UserDefaults.standard.data(forKey: key), let value = try? JSONDecoder().decode(Persisted.self, from: data) else { return }; claude = value.claude; codex = value.codex; delivery = value.delivery; idleSeconds = value.idleSeconds; idleNotificationsEnabled = value.idleNotificationsEnabled ?? true; percentageDisplay = value.percentageDisplay ?? .used; iconColor = value.iconColor ?? .automatic; resetDisplay = value.resetDisplay ?? .both; caffeinate = value.caffeinate ?? .off }
+    private struct Persisted: Codable { var claude: AgentSettings; var codex: AgentSettings; var delivery: AlertDelivery; var idleSeconds: Double; var idleNotificationsEnabled: Bool?; var percentageDisplay: PercentageDisplayMode?; var iconColor: IconColorMode?; var resetDisplay: ResetDisplayMode?; var caffeinate: CaffeinateMode? }
 }
 
 struct SettingsView: View {
