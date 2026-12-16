@@ -13,7 +13,7 @@ final class UsageMonitor: ObservableObject {
     /// is closed it only moves along with `snapshot`, since nothing reads it.
     @Published private(set) var resolvedAt = Date()
     @Published private(set) var isRefreshing = false
-    /// Limitly currently holds a no-idle-sleep assertion; see `CaffeinateMode`.
+    /// Limitly currently holds a no-idle-sleep assertion (`settings.keepAwake`).
     @Published private(set) var isCaffeinated = false
     let settings = SettingsStore()
 
@@ -33,8 +33,6 @@ final class UsageMonitor: ObservableObject {
     private var scheduledResetDate: Date?
     private var logWatcher: LogWatcher?
     private let caffeine = CaffeineController()
-    /// Lets a `.whileWorking` hold go exactly when its grace period ends.
-    private var caffeineTimer: Timer?
     /// Reports new status-line readings as soon as they land.
     private var statusLineWatcher: DirectoryWatcher?
     private var settingsCancellable: AnyCancellable?
@@ -114,7 +112,6 @@ final class UsageMonitor: ObservableObject {
     deinit {
         tickTimer?.invalidate()
         resetTimer?.invalidate()
-        caffeineTimer?.invalidate()
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
     }
 
@@ -135,7 +132,6 @@ final class UsageMonitor: ObservableObject {
     }
 
     private func tick() {
-        updateCaffeine()
         watchStatusLineIfNeeded()
         refreshLocal()
         refreshCCUsage()
@@ -336,24 +332,12 @@ final class UsageMonitor: ObservableObject {
     }
 
     private func updateCaffeine() {
-        let now = Date()
-        let mode = settings.caffeinate
-        caffeine.setHolding(CaffeinatePolicy.shouldStayAwake(mode: mode, lastWrites: lastLogWrite, now: now))
+        caffeine.setHolding(settings.keepAwake)
         if isCaffeinated != caffeine.isHolding { isCaffeinated = caffeine.isHolding }
-        caffeineTimer?.invalidate()
-        caffeineTimer = nil
-        guard let next = CaffeinatePolicy.nextCheck(mode: mode, lastWrites: lastLogWrite, now: now) else { return }
-        let timer = Timer(fire: next.addingTimeInterval(1), interval: 0, repeats: false) { [weak self] _ in
-            Task { @MainActor in self?.updateCaffeine() }
-        }
-        timer.tolerance = 30
-        RunLoop.main.add(timer, forMode: .common)
-        caffeineTimer = timer
     }
 
     private func noteLogWrites(_ agents: Set<AgentID>, at date: Date) {
         for agent in agents { lastLogWrite[agent] = date }
-        updateCaffeine()
         logGeneration += 1
         if agents.contains(.claude) { claudeLogGeneration += 1 }
         if agents.contains(.codex) { codexLogGeneration += 1 }

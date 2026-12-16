@@ -399,27 +399,25 @@ private struct MenuContentView: View {
     }
 }
 
-/// Quick "keep the Mac awake" switch; see `CaffeinateMode`.
+/// On/off switch that keeps the Mac from idle-sleeping, like `caffeinate -i`.
 private struct CaffeinateRow: View {
     @ObservedObject var settings: SettingsStore
     let isHolding: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: isHolding ? "cup.and.saucer.fill" : "cup.and.saucer")
-                .foregroundStyle(isHolding ? Color.orange : Color.secondary)
-                .frame(width: 18)
-            Text("Keep Mac awake")
-                .font(.subheadline.weight(.semibold))
-            Spacer()
-            Picker("Keep Mac awake", selection: $settings.caffeinate) {
-                ForEach(CaffeinateMode.allCases, id: \.self) { Text($0.displayName).tag($0) }
+        Toggle(isOn: $settings.keepAwake) {
+            Label {
+                Text("Keep Mac awake")
+                    .font(.subheadline.weight(.semibold))
+            } icon: {
+                Image(systemName: isHolding ? "cup.and.saucer.fill" : "cup.and.saucer")
+                    .foregroundStyle(isHolding ? Color.orange : Color.secondary)
             }
-            .labelsHidden()
-            .fixedSize()
-            .onChange(of: settings.caffeinate) { _, _ in settings.save() }
         }
-        .help("Stops idle sleep, like `caffeinate -i`. \"While agents work\" holds while Claude Code or Codex logs keep changing, plus 10 minutes. The display can still sleep, and closing the lid still sleeps the Mac.")
+        .toggleStyle(.switch)
+        .controlSize(.small)
+        .onChange(of: settings.keepAwake) { _, _ in settings.save() }
+        .help("Stops idle sleep, like `caffeinate -i`. The display can still sleep, and closing the lid still sleeps the Mac.")
     }
 }
 
